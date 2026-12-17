@@ -321,15 +321,23 @@ fn test_pki_generates_valid_mtls_config() {
     let mut ca_store = RootCertStore::empty();
     ca_store.add(pki.ca_cert_der()).unwrap();
 
-    let _server_config = ServerConfig::builder()
-        .with_client_cert_verifier(agent_gateway::tls::db_rooted_client_cert_verifier())
-        .with_single_cert(pki.server_cert_chain(), pki.server_key_der())
-        .unwrap();
+    let _server_config = ServerConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_client_cert_verifier(agent_gateway::tls::db_rooted_client_cert_verifier())
+    .with_single_cert(pki.server_cert_chain(), pki.server_key_der())
+    .unwrap();
 
-    let _client_config = ClientConfig::builder()
-        .with_root_certificates(ca_store)
-        .with_client_auth_cert(pki.client_cert_chain(), pki.client_key_der())
-        .unwrap();
+    let _client_config = ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(ca_store)
+    .with_client_auth_cert(pki.client_cert_chain(), pki.client_key_der())
+    .unwrap();
 }
 
 #[test]

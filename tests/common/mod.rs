@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use ::time::{Duration, OffsetDateTime};
 use p256::ecdsa::{SigningKey, signature::Signer};
 use p256::pkcs8::EncodePublicKey;
 use rcgen::{
@@ -647,8 +647,8 @@ pub fn unique_test_identity(prefix: &str) -> String {
     unique_id(prefix)
 }
 
-fn active_window() -> (DateTime<Utc>, DateTime<Utc>) {
-    let now = DateTime::<Utc>::from_timestamp(Utc::now().timestamp(), 0).unwrap();
+fn active_window() -> (OffsetDateTime, OffsetDateTime) {
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
     (now - Duration::hours(1), now + Duration::hours(1))
 }
 
@@ -658,14 +658,14 @@ fn test_canonical_permission_bytes(
     subject_identity: &str,
     subject_public_key_spki_der: &[u8],
     destination: &str,
-    not_before: DateTime<Utc>,
-    not_after: DateTime<Utc>,
+    not_before: OffsetDateTime,
+    not_after: OffsetDateTime,
 ) -> Vec<u8> {
     format!(
         "agent-gateway-permission-v1\npermission_id={permission_id}\nsigning_key_id={signing_key_id}\nsubject_identity={subject_identity}\nsubject_public_key_spki_der={}\ndestination={destination}\nnot_before={}\nnot_after={}\n",
         lower_hex(subject_public_key_spki_der),
-        not_before.to_rfc3339_opts(SecondsFormat::Micros, true),
-        not_after.to_rfc3339_opts(SecondsFormat::Micros, true),
+        agent_gateway::policy::canonical_timestamp(not_before),
+        agent_gateway::policy::canonical_timestamp(not_after),
     )
     .into_bytes()
 }
@@ -703,10 +703,14 @@ pub async fn start_proxy(
 ) -> (SocketAddr, ServerGuard) {
     install_test_crypto_provider();
 
-    let mut server_config = rustls::ServerConfig::builder()
-        .with_client_cert_verifier(agent_gateway::tls::db_rooted_client_cert_verifier())
-        .with_single_cert(pki.server_cert_chain(), pki.server_key_der())
-        .unwrap();
+    let mut server_config = rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_client_cert_verifier(agent_gateway::tls::db_rooted_client_cert_verifier())
+    .with_single_cert(pki.server_cert_chain(), pki.server_key_der())
+    .unwrap();
     server_config.alpn_protocols = vec![b"h2".to_vec()];
 
     let tls_acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_config));
@@ -761,10 +765,14 @@ pub async fn connect_client(
     let mut ca_store = rustls::RootCertStore::empty();
     ca_store.add(pki.ca_cert_der()).unwrap();
 
-    let mut client_config = rustls::ClientConfig::builder()
-        .with_root_certificates(ca_store)
-        .with_client_auth_cert(pki.client_cert_chain(), pki.client_key_der())
-        .unwrap();
+    let mut client_config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(ca_store)
+    .with_client_auth_cert(pki.client_cert_chain(), pki.client_key_der())
+    .unwrap();
     client_config.alpn_protocols = vec![b"h2".to_vec()];
 
     let connector = tokio_rustls::TlsConnector::from(Arc::new(client_config));
@@ -827,10 +835,14 @@ pub async fn connect_client_with_cert(
     let mut ca_store = rustls::RootCertStore::empty();
     ca_store.add(ca_cert).unwrap();
 
-    let mut client_config = rustls::ClientConfig::builder()
-        .with_root_certificates(ca_store)
-        .with_client_auth_cert(client_cert_chain, client_key)
-        .unwrap();
+    let mut client_config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(ca_store)
+    .with_client_auth_cert(client_cert_chain, client_key)
+    .unwrap();
     client_config.alpn_protocols = vec![b"h2".to_vec()];
 
     let connector = tokio_rustls::TlsConnector::from(Arc::new(client_config));
