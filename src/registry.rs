@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use anyhow::Context;
-use chrono::{DateTime, Utc};
 use sqlx::postgres::PgPool;
+use time::OffsetDateTime;
 
 const EXPECTED_SCHEMA_VERSION: i32 = 1;
 
@@ -19,14 +19,14 @@ pub(crate) struct CandidatePermission {
     pub(crate) subject_public_key_spki_der: Vec<u8>,
     pub(crate) destination: String,
     pub(crate) signing_key_id: String,
-    pub(crate) permission_not_before: DateTime<Utc>,
-    pub(crate) permission_not_after: DateTime<Utc>,
+    pub(crate) permission_not_before: OffsetDateTime,
+    pub(crate) permission_not_after: OffsetDateTime,
     pub(crate) signature: Vec<u8>,
     pub(crate) signer_algorithm: String,
     pub(crate) signer_public_key_spki_der: Vec<u8>,
-    pub(crate) signer_not_before: DateTime<Utc>,
-    pub(crate) signer_not_after: DateTime<Utc>,
-    pub(crate) signer_revoked_at: Option<DateTime<Utc>>,
+    pub(crate) signer_not_before: OffsetDateTime,
+    pub(crate) signer_not_after: OffsetDateTime,
+    pub(crate) signer_revoked_at: Option<OffsetDateTime>,
     pub(crate) signer_active_now: bool,
 }
 
@@ -107,8 +107,8 @@ impl RegistryStore {
         &self,
         signing_key_id: &str,
         destination: &str,
-        permission_not_before: DateTime<Utc>,
-        permission_not_after: DateTime<Utc>,
+        permission_not_before: OffsetDateTime,
+        permission_not_after: OffsetDateTime,
     ) -> anyhow::Result<bool> {
         let query = sqlx::query_scalar!(
             r#"

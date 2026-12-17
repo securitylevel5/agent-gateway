@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use ::time::{Duration, OffsetDateTime};
 use p256::ecdsa::{SigningKey, signature::Signer};
 use p256::pkcs8::EncodePublicKey;
 use rcgen::{
@@ -647,8 +647,8 @@ pub fn unique_test_identity(prefix: &str) -> String {
     unique_id(prefix)
 }
 
-fn active_window() -> (DateTime<Utc>, DateTime<Utc>) {
-    let now = DateTime::<Utc>::from_timestamp(Utc::now().timestamp(), 0).unwrap();
+fn active_window() -> (OffsetDateTime, OffsetDateTime) {
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
     (now - Duration::hours(1), now + Duration::hours(1))
 }
 
@@ -658,14 +658,14 @@ fn test_canonical_permission_bytes(
     subject_identity: &str,
     subject_public_key_spki_der: &[u8],
     destination: &str,
-    not_before: DateTime<Utc>,
-    not_after: DateTime<Utc>,
+    not_before: OffsetDateTime,
+    not_after: OffsetDateTime,
 ) -> Vec<u8> {
     format!(
         "agent-gateway-permission-v1\npermission_id={permission_id}\nsigning_key_id={signing_key_id}\nsubject_identity={subject_identity}\nsubject_public_key_spki_der={}\ndestination={destination}\nnot_before={}\nnot_after={}\n",
         lower_hex(subject_public_key_spki_der),
-        not_before.to_rfc3339_opts(SecondsFormat::Micros, true),
-        not_after.to_rfc3339_opts(SecondsFormat::Micros, true),
+        agent_gateway::policy::canonical_timestamp(not_before),
+        agent_gateway::policy::canonical_timestamp(not_after),
     )
     .into_bytes()
 }

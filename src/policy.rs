@@ -1,9 +1,11 @@
 use std::str::FromStr;
 use std::sync::Arc;
 
+use ::time::format_description::BorrowedFormatItem;
+use ::time::macros::format_description;
+use ::time::{OffsetDateTime, UtcOffset};
 use anyhow::Context;
 use async_trait::async_trait;
-use chrono::SecondsFormat;
 use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 use p256::pkcs8::DecodePublicKey;
 use rustls_pki_types::CertificateDer;
@@ -320,14 +322,25 @@ fn canonical_permission_bytes(candidate: &CandidatePermission) -> Vec<u8> {
         candidate.subject_identity,
         lower_hex(&candidate.subject_public_key_spki_der),
         candidate.destination,
-        candidate
-            .permission_not_before
-            .to_rfc3339_opts(SecondsFormat::Micros, true),
-        candidate
-            .permission_not_after
-            .to_rfc3339_opts(SecondsFormat::Micros, true),
+        canonical_timestamp(candidate.permission_not_before),
+        canonical_timestamp(candidate.permission_not_after),
     )
     .into_bytes()
+}
+
+/// Formats a timestamp the way signers do: UTC, microseconds, `Z` suffix.
+///
+/// # Panics
+///
+/// Never in practice: the format is fixed and numeric.
+#[must_use]
+pub fn canonical_timestamp(timestamp: OffsetDateTime) -> String {
+    const FORMAT: &[BorrowedFormatItem<'static>] =
+        format_description!("[year]-[month]-[day]T[hour]:[minute]:[second].[subsecond digits:6]Z");
+    timestamp
+        .to_offset(UtcOffset::UTC)
+        .format(FORMAT)
+        .expect("a fixed numeric format cannot fail")
 }
 
 fn lower_hex(bytes: &[u8]) -> String {
@@ -343,7 +356,7 @@ fn lower_hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use ::time::macros::datetime;
 
     #[test]
     fn normalize_plain_hostname_defaults_to_443() {
@@ -460,13 +473,13 @@ mod tests {
             subject_public_key_spki_der: vec![0x30, 0x59, 0x01],
             destination: "api.example.com:443".to_owned(),
             signing_key_id: "org-alice".to_owned(),
-            permission_not_before: Utc.with_ymd_and_hms(2026, 5, 1, 0, 0, 0).single().unwrap(),
-            permission_not_after: Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).single().unwrap(),
+            permission_not_before: datetime!(2026-05-01 00:00 UTC),
+            permission_not_after: datetime!(2026-06-01 00:00 UTC),
             signature: vec![],
             signer_algorithm: "ecdsa_p256_sha256".to_owned(),
             signer_public_key_spki_der: vec![],
-            signer_not_before: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).single().unwrap(),
-            signer_not_after: Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).single().unwrap(),
+            signer_not_before: datetime!(2026-01-01 00:00 UTC),
+            signer_not_after: datetime!(2027-01-01 00:00 UTC),
             signer_revoked_at: None,
             signer_active_now: true,
         };
