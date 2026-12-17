@@ -27,10 +27,14 @@ pub fn build_server_config(config: &AppServerConfig) -> anyhow::Result<Arc<Serve
     let private_key = load_private_key(&config.tls_key_path)
         .with_context(|| format!("loading TLS key from {}", config.tls_key_path.display()))?;
 
-    let mut server_config = ServerConfig::builder()
-        .with_client_cert_verifier(db_rooted_client_cert_verifier())
-        .with_single_cert(cert_chain, private_key)
-        .context("building rustls ServerConfig")?;
+    let mut server_config = ServerConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .context("selecting TLS protocol versions")?
+    .with_client_cert_verifier(db_rooted_client_cert_verifier())
+    .with_single_cert(cert_chain, private_key)
+    .context("building rustls ServerConfig")?;
     server_config.alpn_protocols = vec![b"h2".to_vec()];
 
     Ok(Arc::new(server_config))

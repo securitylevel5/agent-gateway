@@ -703,10 +703,14 @@ pub async fn start_proxy(
 ) -> (SocketAddr, ServerGuard) {
     install_test_crypto_provider();
 
-    let mut server_config = rustls::ServerConfig::builder()
-        .with_client_cert_verifier(agent_gateway::tls::db_rooted_client_cert_verifier())
-        .with_single_cert(pki.server_cert_chain(), pki.server_key_der())
-        .unwrap();
+    let mut server_config = rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_client_cert_verifier(agent_gateway::tls::db_rooted_client_cert_verifier())
+    .with_single_cert(pki.server_cert_chain(), pki.server_key_der())
+    .unwrap();
     server_config.alpn_protocols = vec![b"h2".to_vec()];
 
     let tls_acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_config));
@@ -761,10 +765,14 @@ pub async fn connect_client(
     let mut ca_store = rustls::RootCertStore::empty();
     ca_store.add(pki.ca_cert_der()).unwrap();
 
-    let mut client_config = rustls::ClientConfig::builder()
-        .with_root_certificates(ca_store)
-        .with_client_auth_cert(pki.client_cert_chain(), pki.client_key_der())
-        .unwrap();
+    let mut client_config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(ca_store)
+    .with_client_auth_cert(pki.client_cert_chain(), pki.client_key_der())
+    .unwrap();
     client_config.alpn_protocols = vec![b"h2".to_vec()];
 
     let connector = tokio_rustls::TlsConnector::from(Arc::new(client_config));
@@ -827,10 +835,14 @@ pub async fn connect_client_with_cert(
     let mut ca_store = rustls::RootCertStore::empty();
     ca_store.add(ca_cert).unwrap();
 
-    let mut client_config = rustls::ClientConfig::builder()
-        .with_root_certificates(ca_store)
-        .with_client_auth_cert(client_cert_chain, client_key)
-        .unwrap();
+    let mut client_config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(ca_store)
+    .with_client_auth_cert(client_cert_chain, client_key)
+    .unwrap();
     client_config.alpn_protocols = vec![b"h2".to_vec()];
 
     let connector = tokio_rustls::TlsConnector::from(Arc::new(client_config));

@@ -389,9 +389,13 @@ async fn mtls_no_client_cert_rejected() {
     let mut ca_store = rustls::RootCertStore::empty();
     ca_store.add(pki.ca_cert_der()).unwrap();
 
-    let mut client_config = rustls::ClientConfig::builder()
-        .with_root_certificates(ca_store)
-        .with_no_client_auth();
+    let mut client_config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(ca_store)
+    .with_no_client_auth();
     client_config.alpn_protocols = vec![b"h2".to_vec()];
 
     let result = try_request_with_tls_config(proxy_addr, client_config, "example.com:443").await;
@@ -440,11 +444,15 @@ async fn mtls_mismatched_cert_and_private_key_rejected() {
         .expect("load wrong private key");
     let mismatched_certified_key = CertifiedKey::new(pki.client_cert_chain(), wrong_signing_key);
 
-    let mut client_config = rustls::ClientConfig::builder()
-        .with_root_certificates(ca_store)
-        .with_client_cert_resolver(Arc::new(MismatchedClientCertResolver {
-            certified_key: Arc::new(mismatched_certified_key),
-        }));
+    let mut client_config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(ca_store)
+    .with_client_cert_resolver(Arc::new(MismatchedClientCertResolver {
+        certified_key: Arc::new(mismatched_certified_key),
+    }));
     client_config.alpn_protocols = vec![b"h2".to_vec()];
 
     let result = try_request_with_tls_config(proxy_addr, client_config, "example.com:443").await;
@@ -493,10 +501,14 @@ async fn mtls_accepts_untrusted_ca_but_policy_denies_unregistered_key() {
     let mut ca_store = rustls::RootCertStore::empty();
     ca_store.add(pki.ca_cert_der()).unwrap();
 
-    let mut client_config = rustls::ClientConfig::builder()
-        .with_root_certificates(ca_store)
-        .with_client_auth_cert(rogue_cert_chain, rogue_key_der)
-        .unwrap();
+    let mut client_config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(ca_store)
+    .with_client_auth_cert(rogue_cert_chain, rogue_key_der)
+    .unwrap();
     client_config.alpn_protocols = vec![b"h2".to_vec()];
 
     let result = try_request_with_tls_config(proxy_addr, client_config, "example.com:443").await;
